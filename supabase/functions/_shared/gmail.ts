@@ -12,6 +12,7 @@ export async function sendEmail(
   subject: string,
   html: string,
   from?: string,
+  attachments?: { filename: string; content: string }[],
 ) {
   if (!RESEND_API_KEY) {
     throw new Error("RESEND_API_KEY is not configured");
@@ -27,6 +28,7 @@ export async function sendEmail(
       to: [to],
       subject,
       html,
+      ...(attachments?.length ? { attachments } : {}),
     }),
   });
   if (!res.ok) {

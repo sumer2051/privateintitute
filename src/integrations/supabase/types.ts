@@ -470,6 +470,53 @@ export type Database = {
         }
         Relationships: []
       }
+      deposit_slips: {
+        Row: {
+          account_id: string
+          amount: number
+          check_deposit_id: string | null
+          code: string
+          created_at: string
+          issued_by: string
+          memo: string | null
+          status: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          check_deposit_id?: string | null
+          code: string
+          created_at?: string
+          issued_by: string
+          memo?: string | null
+          status?: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          check_deposit_id?: string | null
+          code?: string
+          created_at?: string
+          issued_by?: string
+          memo?: string | null
+          status?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "deposit_slips_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       device_login_events: {
         Row: {
           created_at: string

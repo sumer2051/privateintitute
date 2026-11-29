@@ -38,8 +38,10 @@ export default function AdminChecks() {
   const [memo, setMemo] = useState("");
   const [search, setSearch] = useState("");
   const [slip, setSlip] = useState<Slip | null>(null);
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [canvases, setCanvases] = useState<{ f: HTMLCanvasElement; b: HTMLCanvasElement } | null>(null);
+  const onReady = useCallback((f: HTMLCanvasElement, b: HTMLCanvasElement) => setCanvases({ f, b }), []);
   const [verify, setVerify] = useState("");
+  const [slips, setSlips] = useState<{ code: string; user_id: string; amount: number; status: string }[]>([]);
 
   useEffect(() => { (async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -49,6 +51,8 @@ export default function AdminChecks() {
   })(); }, [navigate]);
 
   const load = useCallback(async () => {
+    const sl = await supabase.from("deposit_slips").select("code,user_id,amount,status").order("created_at", { ascending: false }).limit(500);
+    setSlips((sl.data as typeof slips) || []);
     const [d, a, p] = await Promise.all([
       supabase.from("check_deposits").select("*").order("created_at", { ascending: false }).limit(300),
       supabase.from("accounts").select("id,user_id,account_name,account_number,account_type").neq("account_type", "credit"),
@@ -76,10 +80,24 @@ export default function AdminChecks() {
     if (error) return toast.error(error.message);
     const a = accounts.find(x => x.id === accountId)!;
     const r = data as { code: string };
+    setCanvases(null);
     setSlip({ code: r.code, member: name(a.user_id), account: `${a.account_name} ••${a.account_number.slice(-4)}`, amount: rounded, memo: memo || null, date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }) });
-    toast.success("Deposit slip issued and credited"); setAmount(""); setMemo(""); load();
+    toast.success("Slip created — nothing is credited until the member deposits it and you approve"); setAmount(""); setMemo(""); load();
   };
-  const download = () => { if (!canvas || !slip) return; const l = document.createElement("a"); l.href = canvas.toDataURL("image/png"); l.download = `${slip.code}.png`; l.click(); };
+  const download = () => {
+    if (!canvases || !slip) return;
+    for (const [side, c] of [["front", canvases.f], ["back", canvases.b]] as const) {
+      const l = document.createElement("a"); l.href = c.toDataURL("image/png"); l.download = `${slip.code}-${side}.png`; l.click();
+    }
+  };
+  const emailSlip = async () => {
+    if (!canvases || !slip) return;
+    setBusy("mail");
+    const { data, error } = await supabase.functions.invoke("send-deposit-slip", { body: { code: slip.code, front: canvases.f.toDataURL("image/png"), back: canvases.b.toDataURL("image/png") } });
+    setBusy(null);
+    if (error || data?.error) return toast.error(data?.error || error?.message || "Could not send the email");
+    toast.success(`Slip emailed to ${data.email}`);
+  };
 
   const name = (u: string) => profiles[u]?.full_name || profiles[u]?.email || u.slice(0, 8);
   const acctOpts = accounts.filter(a => !search || `${name(a.user_id)} ${profiles[a.user_id]?.email ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 100);
@@ -90,19 +108,21 @@ export default function AdminChecks() {
     <AuthLayout>
       <div className="space-y-5">
         <h1 className="font-display text-2xl font-bold text-secondary">Mobile check deposits</h1>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FilePlus2 className="h-4 w-4" />Issue a BoA deposit slip</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FilePlus2 className="h-4 w-4" />Create a BoA deposit slip</CardTitle></CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-4">
             <div><Label>Find member</Label><Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Name or email" /></div>
             <div><Label>Account</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
               <SelectContent>{acctOpts.map(a => <SelectItem key={a.id} value={a.id}>{name(a.user_id)} · {a.account_name} ••{a.account_number.slice(-4)}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>Amount (USD)</Label><Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></div>
             <div><Label>Memo</Label><Input value={memo} onChange={e => setMemo(e.target.value)} /></div>
-            <Button className="md:col-span-4" onClick={generate} disabled={busy === "gen"}>Issue slip and credit now</Button>
+            <Button className="md:col-span-4" onClick={generate} disabled={busy === "gen"}>Create slip (no money moves yet)</Button>
           </CardContent></Card>
-        {slip && <Card><CardContent className="space-y-3 p-4"><DepositSlipCanvas slip={slip} onReady={setCanvas} /><Button onClick={download} disabled={!canvas}>Download slip</Button></CardContent></Card>}
+        {slip && <Card><CardContent className="space-y-3 p-4"><DepositSlipCanvas slip={slip} onReady={onReady} />
+          <div className="flex flex-wrap gap-2"><Button onClick={download} disabled={!canvases}>Download front and back</Button><Button variant="outline" onClick={emailSlip} disabled={!canvases || busy === "mail"}>Email to member</Button></div>
+          <p className="text-xs text-muted-foreground">The member also gets an in-app notice with the code. Their balance changes only after they deposit the slip and you approve it below.</p></CardContent></Card>}
         <Card><CardContent className="space-y-2 p-4"><Label>Verify a slip code</Label><Input value={verify} onChange={e => setVerify(e.target.value.toUpperCase())} placeholder="BOA-XXXX-XXXX-XXXX" />
-          {verify.length >= 6 && (() => { const m = deps.find(d => d.verification_code === verify.trim()); return m
-            ? <p className="text-sm text-green-600">Genuine: {name(m.user_id)} · {usd.format(m.amount)} · {new Date(m.created_at).toLocaleDateString()}</p>
+          {verify.length >= 6 && (() => { const m = slips.find(d => d.code === verify.trim()); return m
+            ? <p className="text-sm text-green-600">Genuine: {name(m.user_id)} · {usd.format(m.amount)} · {m.status === "issued" ? "not deposited yet" : "already deposited"}</p>
             : <p className="text-sm text-destructive">No slip with this code. Treat as fake.</p>; })()}</CardContent></Card>
         <div className="flex flex-wrap gap-2">
           {["pending", "approved", "rejected", "all"].map(f => <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} className="capitalize" onClick={() => setFilter(f)}>{f} ({f === "all" ? deps.length : deps.filter(d => d.status === f).length})</Button>)}
@@ -119,6 +139,8 @@ export default function AdminChecks() {
                 </div>
                 <div className="grid grid-cols-2 gap-2"><Img path={d.front_path} /><Img path={d.back_path} /></div>
                 {d.memo && <p className="text-xs">Memo: {d.memo}</p>}
+                {d.verification_code && (() => { const sl = slips.find(x => x.code === d.verification_code); const ok = sl && sl.user_id === d.user_id && Number(sl.amount) === Number(d.amount);
+                  return <p className={`text-xs ${ok ? "text-green-600" : "text-destructive"}`}>Slip {d.verification_code}: {!sl ? "code not found — likely fake" : ok ? `matches the issued slip (${usd.format(sl.amount)})${sl.status !== "issued" ? ", but already deposited" : ""}` : "does NOT match the member or amount"}</p>; })()}
                 {d.status === "pending" ? (<>
                   <Input placeholder="Review note (optional)" value={notes[d.id] || ""} onChange={e => setNotes({ ...notes, [d.id]: e.target.value })} />
                   <div className="grid grid-cols-2 gap-2">

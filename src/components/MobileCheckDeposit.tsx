@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 
 type Account = { id: string; account_name: string; account_number: string; account_type: string };
+type SlipRow = { code: string; account_id: string; amount: number; memo: string | null };
 type Dep = { id: string; amount: number; status: string; created_at: string; review_note: string | null };
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
@@ -44,10 +45,19 @@ export function MobileCheckDeposit() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Dep[]>([]);
   const [uid, setUid] = useState("");
+  const [slips, setSlips] = useState<SlipRow[]>([]);
+  const [slipCode, setSlipCode] = useState("");
 
   const load = async (id: string) => {
     const { data } = await supabase.from("check_deposits").select("id,amount,status,created_at,review_note").eq("user_id", id).order("created_at", { ascending: false }).limit(10);
     setHistory((data as Dep[]) || []);
+    const sl = await supabase.from("deposit_slips").select("code,account_id,amount,memo").eq("user_id", id).eq("status", "issued").order("created_at", { ascending: false });
+    setSlips((sl.data as SlipRow[]) || []);
+  };
+  const pickSlip = (code: string) => {
+    setSlipCode(code);
+    const s = slips.find(x => x.code === code);
+    if (s) { setAmount(String(s.amount)); setAccountId(s.account_id); setMemo(s.memo || ""); }
   };
   useEffect(() => { (async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -73,10 +83,10 @@ export function MobileCheckDeposit() {
         if (error) throw error;
         paths.push(p);
       }
-      const { error } = await supabase.from("check_deposits").insert({ user_id: uid, created_by: uid, account_id: accountId, amount: Math.round(amt * 100) / 100, memo: memo || null, front_path: paths[0], back_path: paths[1] });
+      const { error } = await supabase.from("check_deposits").insert({ user_id: uid, created_by: uid, account_id: accountId, amount: Math.round(amt * 100) / 100, memo: memo || null, verification_code: slipCode || null, front_path: paths[0], back_path: paths[1] });
       if (error) throw error;
       toast.success("Check submitted for review");
-      setAmount(""); setMemo(""); setFront(null); setBack(null);
+      setAmount(""); setMemo(""); setSlipCode(""); setFront(null); setBack(null);
       load(uid);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not submit check"); }
     finally { setBusy(false); }
@@ -88,6 +98,13 @@ export function MobileCheckDeposit() {
         <h2 className="font-display text-xl font-bold text-secondary">Deposit a check</h2>
         <p className="text-sm text-muted-foreground">Sign the back and write "For mobile deposit only". Funds appear in your balance once our team approves it.</p>
       </div>
+      {slips.length > 0 && (
+        <div><Label>BoA deposit slip (optional)</Label>
+          <Select value={slipCode || "none"} onValueChange={v => pickSlip(v === "none" ? "" : v)}>
+            <SelectTrigger><SelectValue placeholder="Choose a slip" /></SelectTrigger>
+            <SelectContent><SelectItem value="none">Regular check</SelectItem>{slips.map(s => <SelectItem key={s.code} value={s.code}>{s.code} · {usd.format(s.amount)}</SelectItem>)}</SelectContent>
+          </Select></div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div><Label>Deposit to</Label>
           <Select value={accountId} onValueChange={setAccountId}>
@@ -95,7 +112,7 @@ export function MobileCheckDeposit() {
             <SelectContent>{accounts.map(a => <SelectItem key={a.id} value={a.id}>{a.account_name} ••{a.account_number.slice(-4)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <div><Label htmlFor="chk-amt">Check amount (USD)</Label><Input id="chk-amt" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" /></div>
+        <div><Label htmlFor="chk-amt">Check amount (USD)</Label><Input id="chk-amt" readOnly={!!slipCode} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" /></div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Side label="Front" file={front} onFile={setFront} />
