@@ -9,10 +9,12 @@ import { GoogleMapView, type MapMarker } from "@/components/GoogleMapView";
 import { mapsApi, type MapsPlace } from "@/lib/maps";
 import { toast } from "sonner";
 import { Seo } from "@/components/Seo";
+import { MobileCheckDeposit } from "@/components/MobileCheckDeposit";
+import { ScanLine } from "lucide-react";
 
 const DEFAULT_CENTER = { lat: 40.7128, lng: -74.006 };
 
-type Mode = "branch" | "atm";
+type Mode = "branch" | "atm" | "check";
 
 const Locations = () => {
   const [center, setCenter] = useState(DEFAULT_CENTER);
@@ -39,7 +41,7 @@ const Locations = () => {
   };
 
   useEffect(() => {
-    search(center.lat, center.lng, mode);
+    if (mode !== "check") search(center.lat, center.lng, mode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
@@ -132,7 +134,7 @@ const Locations = () => {
           </div>
 
           <div className="mt-3 flex gap-2">
-            {(["branch", "atm"] as Mode[]).map((m) => (
+            {(["branch", "atm", "check"] as Mode[]).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
@@ -140,13 +142,14 @@ const Locations = () => {
                   mode === m ? "bg-background text-secondary shadow" : "bg-white/10 text-primary-foreground/80 hover:bg-white/20"
                 }`}
               >
-                {m === "branch" ? <Building2 className="h-3.5 w-3.5" /> : <Landmark className="h-3.5 w-3.5" />}
-                {m === "branch" ? "Branches" : "ATMs"}
+                {m === "branch" ? <Building2 className="h-3.5 w-3.5" /> : m === "atm" ? <Landmark className="h-3.5 w-3.5" /> : <ScanLine className="h-3.5 w-3.5" />}
+                {m === "branch" ? "Branches" : m === "atm" ? "ATMs" : "Deposit check"}
               </button>
             ))}
           </div>
         </div>
 
+        {mode === "check" ? <MobileCheckDeposit /> : (
         <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
           <GoogleMapView center={center} markers={markers} onMarkerClick={setActiveId} className="h-[320px] w-full lg:h-[560px]" />
 
@@ -219,6 +222,7 @@ const Locations = () => {
             ))}
           </div>
         </div>
+        )}
       </div>
     </AuthLayout>
     </>

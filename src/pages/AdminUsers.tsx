@@ -444,6 +444,7 @@ export default function AdminUsers() {
           <Card><CardContent className="p-3 md:p-4"><p className="text-[10px] md:text-xs uppercase text-muted-foreground">Deposits held</p><p className="text-lg md:text-2xl font-bold text-emerald-600 truncate">${totalDeposits.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</p></CardContent></Card>
           <Card><CardContent className="p-3 md:p-4"><p className="text-[10px] md:text-xs uppercase text-muted-foreground">Staff</p><p className="text-lg md:text-2xl font-bold text-secondary">{roles.filter(r=>r.role!=="user").length}</p></CardContent></Card>
           <AdminAllTransferNotesDialog />
+          <Card className="cursor-pointer hover:shadow-md" onClick={() => navigate("/admin/checks")}><CardContent className="p-3 md:p-4"><p className="text-[10px] md:text-xs uppercase text-muted-foreground">Check deposits</p><p className="text-sm md:text-base font-bold text-secondary">Review &amp; generate</p></CardContent></Card>
         </div>
 
         <AdminReserveSummary refreshKey={reserveRefreshKey} />

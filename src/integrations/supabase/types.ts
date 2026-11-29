@@ -276,6 +276,65 @@ export type Database = {
         }
         Relationships: []
       }
+      check_deposits: {
+        Row: {
+          account_id: string
+          amount: number
+          back_path: string | null
+          created_at: string
+          created_by: string
+          front_path: string | null
+          id: string
+          memo: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          transaction_id: string | null
+          user_id: string
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          back_path?: string | null
+          created_at?: string
+          created_by?: string
+          front_path?: string | null
+          id?: string
+          memo?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          transaction_id?: string | null
+          user_id: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          back_path?: string | null
+          created_at?: string
+          created_by?: string
+          front_path?: string | null
+          id?: string
+          memo?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          transaction_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "check_deposits_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coin_addresses: {
         Row: {
           address: string
@@ -1079,6 +1138,10 @@ export type Database = {
         Args: { p_tx: string }
         Returns: number
       }
+      admin_create_check_deposit: {
+        Args: { p_account: string; p_amount: number; p_memo: string }
+        Returns: string
+      }
       admin_create_ticket: {
         Args: {
           p_assigned_to?: string
@@ -1113,6 +1176,10 @@ export type Database = {
       admin_restore_device: { Args: { p_device: string }; Returns: boolean }
       admin_review_allocation: {
         Args: { p_approve: boolean; p_note?: string; p_request: string }
+        Returns: string
+      }
+      admin_review_check_deposit: {
+        Args: { p_approve: boolean; p_id: string; p_note: string }
         Returns: string
       }
       admin_revoke_device: { Args: { p_device: string }; Returns: boolean }

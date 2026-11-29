@@ -28,6 +28,7 @@ export function AdminAssistantDialog({ open, onOpenChange }: { open: boolean; on
             { path: "/admin/invitations", label: "Invitations", Icon: Mail },
             { path: "/admin/announcements", label: "Announcements", Icon: Megaphone },
             { path: "/admin/tiktok", label: "TikTok · account and promotion drafts", Icon: Music2 },
+            { path: "/admin/checks", label: "Mobile check deposits · review & generate", Icon: Landmark },
             { path: "/admin/allocation", label: "Internal allocation · send funds with approval", Icon: Landmark },
             { path: "/admin/audit", label: "Audit log", Icon: ScrollText },
             { path: "/admin/resend-pin", label: "Resend PIN", Icon: KeyRound },

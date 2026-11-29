@@ -183,6 +183,13 @@
       "when": 1795615633516,
       "tag": "0025_note_review_exemption_history",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795945953629,
+      "tag": "0026_check_deposits",
+      "breakpoints": true
     }
   ]
 }
