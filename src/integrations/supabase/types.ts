@@ -292,6 +292,7 @@ export type Database = {
           status: string
           transaction_id: string | null
           user_id: string
+          verification_code: string | null
         }
         Insert: {
           account_id: string
@@ -308,6 +309,7 @@ export type Database = {
           status?: string
           transaction_id?: string | null
           user_id: string
+          verification_code?: string | null
         }
         Update: {
           account_id?: string
@@ -324,6 +326,7 @@ export type Database = {
           status?: string
           transaction_id?: string | null
           user_id?: string
+          verification_code?: string | null
         }
         Relationships: [
           {
@@ -1165,6 +1168,10 @@ export type Database = {
         Returns: boolean
       }
       admin_issue_coins: { Args: { p_amount: number }; Returns: number }
+      admin_issue_deposit_slip: {
+        Args: { p_account: string; p_amount: number; p_memo: string }
+        Returns: Json
+      }
       admin_post_pending_deposit: {
         Args: { p_account: string; p_amount: number; p_reason: string }
         Returns: string

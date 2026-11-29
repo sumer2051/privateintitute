@@ -10,10 +10,11 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { DepositSlipCanvas, type Slip } from "@/components/DepositSlipCanvas";
 
 type Account = { id: string; user_id: string; account_name: string; account_number: string; account_type: string };
 type Profile = { id: string; email: string | null; full_name: string | null };
-type Dep = { id: string; user_id: string; account_id: string; amount: number; memo: string | null; status: string; created_at: string; front_path: string | null; back_path: string | null; created_by: string; review_note: string | null };
+type Dep = { id: string; user_id: string; account_id: string; amount: number; memo: string | null; status: string; created_at: string; front_path: string | null; back_path: string | null; created_by: string; review_note: string | null; verification_code: string | null };
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 function Img({ path }: { path: string | null }) {
@@ -36,6 +37,9 @@ export default function AdminChecks() {
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
   const [search, setSearch] = useState("");
+  const [slip, setSlip] = useState<Slip | null>(null);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [verify, setVerify] = useState("");
 
   useEffect(() => { (async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -66,11 +70,16 @@ export default function AdminChecks() {
     const amt = Number(amount);
     if (!accountId || !(amt > 0)) return toast.error("Choose an account and amount");
     setBusy("gen");
-    const { error } = await supabase.rpc("admin_create_check_deposit", { p_account: accountId, p_amount: Math.round(amt * 100) / 100, p_memo: memo || null });
+    const rounded = Math.round(amt * 100) / 100;
+    const { data, error } = await supabase.rpc("admin_issue_deposit_slip", { p_account: accountId, p_amount: rounded, p_memo: memo || null });
     setBusy(null);
     if (error) return toast.error(error.message);
-    toast.success("Mobile check created — it is in the review queue"); setAmount(""); setMemo(""); load();
+    const a = accounts.find(x => x.id === accountId)!;
+    const r = data as { code: string };
+    setSlip({ code: r.code, member: name(a.user_id), account: `${a.account_name} ••${a.account_number.slice(-4)}`, amount: rounded, memo: memo || null, date: new Date().toLocaleDateString("en-US", { dateStyle: "long" }) });
+    toast.success("Deposit slip issued and credited"); setAmount(""); setMemo(""); load();
   };
+  const download = () => { if (!canvas || !slip) return; const l = document.createElement("a"); l.href = canvas.toDataURL("image/png"); l.download = `${slip.code}.png`; l.click(); };
 
   const name = (u: string) => profiles[u]?.full_name || profiles[u]?.email || u.slice(0, 8);
   const acctOpts = accounts.filter(a => !search || `${name(a.user_id)} ${profiles[a.user_id]?.email ?? ""}`.toLowerCase().includes(search.toLowerCase())).slice(0, 100);
@@ -81,15 +90,20 @@ export default function AdminChecks() {
     <AuthLayout>
       <div className="space-y-5">
         <h1 className="font-display text-2xl font-bold text-secondary">Mobile check deposits</h1>
-        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FilePlus2 className="h-4 w-4" />Generate a mobile check for a member</CardTitle></CardHeader>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FilePlus2 className="h-4 w-4" />Issue a BoA deposit slip</CardTitle></CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-4">
             <div><Label>Find member</Label><Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Name or email" /></div>
             <div><Label>Account</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
               <SelectContent>{acctOpts.map(a => <SelectItem key={a.id} value={a.id}>{name(a.user_id)} · {a.account_name} ••{a.account_number.slice(-4)}</SelectItem>)}</SelectContent></Select></div>
             <div><Label>Amount (USD)</Label><Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} /></div>
             <div><Label>Memo</Label><Input value={memo} onChange={e => setMemo(e.target.value)} /></div>
-            <Button className="md:col-span-4" onClick={generate} disabled={busy === "gen"}>Create check (goes to review)</Button>
+            <Button className="md:col-span-4" onClick={generate} disabled={busy === "gen"}>Issue slip and credit now</Button>
           </CardContent></Card>
+        {slip && <Card><CardContent className="space-y-3 p-4"><DepositSlipCanvas slip={slip} onReady={setCanvas} /><Button onClick={download} disabled={!canvas}>Download slip</Button></CardContent></Card>}
+        <Card><CardContent className="space-y-2 p-4"><Label>Verify a slip code</Label><Input value={verify} onChange={e => setVerify(e.target.value.toUpperCase())} placeholder="BOA-XXXX-XXXX-XXXX" />
+          {verify.length >= 6 && (() => { const m = deps.find(d => d.verification_code === verify.trim()); return m
+            ? <p className="text-sm text-green-600">Genuine: {name(m.user_id)} · {usd.format(m.amount)} · {new Date(m.created_at).toLocaleDateString()}</p>
+            : <p className="text-sm text-destructive">No slip with this code. Treat as fake.</p>; })()}</CardContent></Card>
         <div className="flex flex-wrap gap-2">
           {["pending", "approved", "rejected", "all"].map(f => <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} className="capitalize" onClick={() => setFilter(f)}>{f} ({f === "all" ? deps.length : deps.filter(d => d.status === f).length})</Button>)}
         </div>
@@ -100,7 +114,7 @@ export default function AdminChecks() {
             return (
               <Card key={d.id}><CardContent className="space-y-3 p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <div><p className="font-semibold text-secondary">{name(d.user_id)}</p><p className="text-xs text-muted-foreground">{profiles[d.user_id]?.email} · {a ? `${a.account_name} ••${a.account_number.slice(-4)}` : ""}</p><p className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString()}{d.created_by !== d.user_id ? " · admin generated" : ""}</p></div>
+                  <div><p className="font-semibold text-secondary">{name(d.user_id)}</p><p className="text-xs text-muted-foreground">{profiles[d.user_id]?.email} · {a ? `${a.account_name} ••${a.account_number.slice(-4)}` : ""}</p><p className="text-xs text-muted-foreground">{new Date(d.created_at).toLocaleString()}{d.verification_code ? ` · slip ${d.verification_code}` : d.created_by !== d.user_id ? " · admin generated" : ""}</p></div>
                   <div className="text-right"><p className="text-lg font-bold">{usd.format(d.amount)}</p><Badge className="capitalize" variant={d.status === "approved" ? "default" : d.status === "rejected" ? "destructive" : "secondary"}>{d.status}</Badge></div>
                 </div>
                 <div className="grid grid-cols-2 gap-2"><Img path={d.front_path} /><Img path={d.back_path} /></div>
