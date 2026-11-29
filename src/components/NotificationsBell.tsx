@@ -17,6 +17,7 @@ import { useNavigate } from "react-router-dom";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatIn } from "@/lib/fx";
 import {
+  fmtCoinUnits,
   statusMeta,
   TransactionDetailsDialog,
   type TransactionDetail,
@@ -52,9 +53,32 @@ export const NotificationsBell = () => {
       .in("account_id", ids)
       .order("created_at", { ascending: false })
       .limit(limitRef.current);
-    const rows = (data ?? []) as TransactionDetail[];
+    const bankRows = (data ?? []) as TransactionDetail[];
+    // Investment coin sends and receives appear alongside bank transfers.
+    const { data: coinData } = await supabase.rpc("coin_activity_all");
+    const coinRows: TransactionDetail[] = ((coinData ?? []) as any[])
+      .filter((c) => c.kind === "transfer")
+      .map((c) => {
+        const out = c.direction === "out";
+        return {
+          id: c.id,
+          category: out ? `Sent ${c.symbol}` : `Received ${c.symbol}`,
+          description: `${out ? "Sent to" : "Received from"} ${c.counterparty} · investment wallet${c.note ? ` — ${c.note}` : ""}`,
+          amount: Number(c.amount) || 0,
+          transaction_type: out ? "debit" : "credit",
+          status: "completed",
+          reference_number: String(c.id).slice(0, 8).toUpperCase(),
+          recipient_email: null,
+          recipient_name: c.counterparty,
+          currency: null,
+          created_at: c.created_at,
+          coin_symbol: c.symbol,
+        };
+      });
+    const rows = [...bankRows, ...coinRows]
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
     setItems(rows);
-    setHasMore(rows.length >= limitRef.current);
+    setHasMore(bankRows.length >= limitRef.current);
     const lastRead = Number(localStorage.getItem(READ_KEY) || 0);
     setUnread(rows.filter((r) => new Date(r.created_at || 0).getTime() > lastRead).length);
   };
@@ -115,7 +139,7 @@ export const NotificationsBell = () => {
   };
 
   const fmtTx = (transaction: TransactionDetail) => (
-    transaction.currency ? formatIn(transaction.currency, transaction.amount) : format(transaction.amount)
+    transaction.coin_symbol ? fmtCoinUnits(transaction.amount, transaction.coin_symbol) : transaction.currency ? formatIn(transaction.currency, transaction.amount) : format(transaction.amount)
   );
 
   const timeAgo = (iso: string | null) => {

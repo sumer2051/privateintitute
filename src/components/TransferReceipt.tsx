@@ -71,6 +71,8 @@ export interface ReceiptData {
   timestamp: string;
   /** "Checking Account · ****1234" style label for the funding account. */
   fromLabel?: string;
+  /** Overrides the formatted amount, e.g. "0.0025 BTC" for coin transfers. */
+  amountLabel?: string;
 }
 
 interface Props {
@@ -89,7 +91,7 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
   if (!receipt) return null;
   const { method, amount, currencyCode, senderName, recipientName, recipientEmail, fields, note, variant, reference, timestamp, fromLabel } = receipt;
   const style = method.receiptStyle;
-  const amountStr = fmt(amount, currencyCode);
+  const amountStr = receipt.amountLabel || fmt(amount, currencyCode);
   const isCashApp = method.id === "cashapp";
   const isPayPal = method.id === "paypal" || method.id === "paypal_uk" || method.id === "paypal_eu";
   const isZelle = method.id === "zelle";
@@ -100,8 +102,8 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
 
   if (["faster_payments", "chaps", "bacs"].includes(method.id)) {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
-    const totalStr = fee !== null ? fmt(amount + fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
+    const totalStr = fee !== null && !receipt.amountLabel ? fmt(amount + fee, currencyCode) : null;
     const formNote = note || Object.entries(fields).find(([key, value]) => value && /^(note|memo)|_note/i.test(key))?.[1];
     const dateLabel = new Date(timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
     const bank = Object.entries(fields).find(([key, value]) => value && /bank.?name|^bank$/i.test(key))?.[1];
@@ -334,8 +336,8 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
   const isVenmo = method.id === "venmo";
   if (isVenmo) {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
-    const totalStr = fee !== null ? fmt(amount + fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
+    const totalStr = fee !== null && !receipt.amountLabel ? fmt(amount + fee, currencyCode) : null;
     const findField = (re: RegExp) =>
       Object.entries(fields).find(([k, v]) => v && re.test(k))?.[1] || "";
     const vName = recipientName || fields.recipient_name || displayTo;
@@ -436,8 +438,8 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
   const isOsko = /payid|osko/i.test(method.id) || /payid|osko/i.test(method.name);
   if (isOsko) {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
-    const totalStr = fee !== null ? fmt(amount + fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
+    const totalStr = fee !== null && !receipt.amountLabel ? fmt(amount + fee, currencyCode) : null;
     const idBits = Object.entries(fields)
       .filter(([k, v]) => v && !isFeeField(k) && !/recipient name|^note|_note|\breference\b|^recipient email$|^email$/i.test(k))
       .map(([, v]) => v)
@@ -515,8 +517,8 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
 
   if (isSepa) {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
-    const totalStr = fee !== null ? fmt(amount + fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
+    const totalStr = fee !== null && !receipt.amountLabel ? fmt(amount + fee, currencyCode) : null;
     const sepaField = (pattern: RegExp) =>
       Object.entries(fields).find(([key, value]) => value && pattern.test(key))?.[1] || "";
     const bankName = sepaField(/bank.?name|^bank$/i) || "Recipient's bank";
@@ -627,7 +629,7 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
   const isWire = /wire|swift|uaefts/i.test(method.id) || /wire|swift/i.test(method.name);
   if (isWire) {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
     const memo =
       fields["Reference"] || fields["Payment Reference"] || fields.reference || note || "";
     const WRow = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -695,8 +697,8 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
 
   if (style === "confirmation") {
     const fee = readFeeFromForm(fields, note, reference);
-    const feeStr = fee !== null ? fmt(fee, currencyCode) : null;
-    const totalStr = fee !== null ? fmt(amount + fee, currencyCode) : null;
+    const feeStr = fee !== null && !receipt.amountLabel ? fmt(fee, currencyCode) : null;
+    const totalStr = fee !== null && !receipt.amountLabel ? fmt(amount + fee, currencyCode) : null;
     const accountBits = Object.entries(fields)
       .filter(([k, v]) => v && !isFeeField(k) && !/recipient name|^note|_note|\breference\b|^recipient email$|^email$/i.test(k))
       .map(([, v]) => v);

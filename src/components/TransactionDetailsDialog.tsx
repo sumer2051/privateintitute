@@ -42,7 +42,12 @@ export interface TransactionDetail {
   recipient_name: string | null;
   currency: string | null;
   created_at: string | null;
+  /** Set for investment coin sends/receives; amount is then in coin units. */
+  coin_symbol?: string | null;
 }
+
+export const fmtCoinUnits = (units: number, symbol: string) =>
+  `${Number(units).toLocaleString("en-US", { maximumFractionDigits: 8 })} ${symbol}`;
 
 interface TransactionDetailsDialogProps {
   transaction: TransactionDetail | null;
@@ -179,7 +184,7 @@ export const TransactionDetailsDialog = ({
   useEffect(() => { setApproveNote(""); }, [transaction?.id]);
 
   const fmtTx = (tx: TransactionDetail) => (
-    tx.currency ? formatIn(tx.currency, tx.amount) : format(tx.amount)
+    tx.coin_symbol ? fmtCoinUnits(tx.amount, tx.coin_symbol) : tx.currency ? formatIn(tx.currency, tx.amount) : format(tx.amount)
   );
 
   const selectedMethod = useMemo(
@@ -219,6 +224,28 @@ export const TransactionDetailsDialog = ({
     if (transaction.recipient_name && !fields.recipient_name) fields.recipient_name = transaction.recipient_name;
     if (transaction.recipient_email && !fields.email) fields.email = transaction.recipient_email;
     const txCur = currencyInfo(transaction.currency || currency.code);
+    if (transaction.coin_symbol) {
+      const incoming = transaction.transaction_type !== "debit";
+      const other = transaction.recipient_name || "Member";
+      setReceipt({
+        method: SWIFT_FALLBACK,
+        amount: Number(transaction.amount) || 0,
+        currencyCode: transaction.coin_symbol,
+        currencySymbol: "",
+        amountLabel: fmtCoinUnits(transaction.amount, transaction.coin_symbol),
+        senderName: incoming ? other : senderName,
+        recipientName: incoming ? senderName : other,
+        recipientEmail: "",
+        fields: {},
+        note: fields.note,
+        reference: transaction.reference_number || transaction.id.slice(0, 8).toUpperCase(),
+        timestamp: transaction.created_at || new Date().toISOString(),
+        fromLabel: "BoA investment wallet",
+      });
+      setReturnTo(transaction);
+      onClose();
+      return;
+    }
     setReceipt({
       method,
       amount: (Number(transaction.amount) || 0) * txCur.rate,
@@ -292,7 +319,7 @@ export const TransactionDetailsDialog = ({
 
               <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3">
                 <div className="mx-auto w-full max-w-xl space-y-3">
-                  {transaction.transaction_type === "debit" && (
+                  {transaction.transaction_type === "debit" && !transaction.coin_symbol && (
                     <TransferTracker status={transaction.status} createdAt={transaction.created_at} />
                   )}
 
