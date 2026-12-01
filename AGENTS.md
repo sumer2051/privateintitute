@@ -12,3 +12,5 @@
 - Draft manually pasted TikTok comments through the admin-checked promoter reply mode without comment API access or posting; keep unsent comment text in page state only.
 - Prepare manual TikTok videos with temporary browser object URLs and page-state captions, revoking URLs on replacement or exit so original videos are not stored or transmitted.
 - Fund admin non-credit account adjustments, deposit completions, and credited amount increases through the private reserve helper in the same database transaction; lock deposits before completion to prevent double funding. Internal reserve balances are admin-read-only and separate from real cash backing.
+
+- Check deposits: AI review runs on submit; AI-cleared checks unreviewed for 10 min escalate lazily (on admin/member check page load via escalate_stale_check_deposits) into a Pending Deposit transaction, so no cron polling.

@@ -49,6 +49,7 @@ export function MobileCheckDeposit() {
   const [slipCode, setSlipCode] = useState("");
 
   const load = async (id: string) => {
+    await supabase.rpc("escalate_stale_check_deposits");
     const { data } = await supabase.from("check_deposits").select("id,amount,status,created_at,review_note").eq("user_id", id).order("created_at", { ascending: false }).limit(10);
     setHistory((data as Dep[]) || []);
     const sl = await supabase.from("deposit_slips").select("code,account_id,amount,memo").eq("user_id", id).eq("status", "issued").order("created_at", { ascending: false });
@@ -83,8 +84,9 @@ export function MobileCheckDeposit() {
         if (error) throw error;
         paths.push(p);
       }
-      const { error } = await supabase.from("check_deposits").insert({ user_id: uid, created_by: uid, account_id: accountId, amount: Math.round(amt * 100) / 100, memo: memo || null, verification_code: slipCode || null, front_path: paths[0], back_path: paths[1] });
+      const { data: inserted, error } = await supabase.from("check_deposits").insert({ user_id: uid, created_by: uid, account_id: accountId, amount: Math.round(amt * 100) / 100, memo: memo || null, verification_code: slipCode || null, front_path: paths[0], back_path: paths[1] }).select("id").single();
       if (error) throw error;
+      if (inserted) void supabase.functions.invoke("check-ai-review", { body: { id: inserted.id } });
       toast.success("Check submitted for review");
       setAmount(""); setMemo(""); setSlipCode(""); setFront(null); setBack(null);
       load(uid);

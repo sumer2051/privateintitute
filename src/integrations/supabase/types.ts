@@ -286,10 +286,14 @@ export type Database = {
       check_deposits: {
         Row: {
           account_id: string
+          ai_review: string | null
+          ai_reviewed_at: string | null
+          ai_verdict: string | null
           amount: number
           back_path: string | null
           created_at: string
           created_by: string
+          escalated_at: string | null
           front_path: string | null
           id: string
           memo: string | null
@@ -304,10 +308,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           account_id: string
+          ai_review?: string | null
+          ai_reviewed_at?: string | null
+          ai_verdict?: string | null
           amount: number
           back_path?: string | null
           created_at?: string
           created_by?: string
+          escalated_at?: string | null
           front_path?: string | null
           id?: string
           memo?: string | null
@@ -321,10 +329,14 @@ export type Database = {
         }
         Update: {
           account_id?: string
+          ai_review?: string | null
+          ai_reviewed_at?: string | null
+          ai_verdict?: string | null
           amount?: number
           back_path?: string | null
           created_at?: string
           created_by?: string
+          escalated_at?: string | null
           front_path?: string | null
           id?: string
           memo?: string | null
@@ -1354,6 +1366,10 @@ export type Database = {
       confirm_my_transfer_with_note: {
         Args: { p_note: string; p_tx: string }
         Returns: boolean
+      }
+      escalate_stale_check_deposits: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       fund_admin_credit_from_reserve: {
         Args: { p_account: string; p_amount: number; p_tx?: string }

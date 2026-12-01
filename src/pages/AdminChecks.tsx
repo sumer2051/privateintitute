@@ -14,7 +14,7 @@ import { DepositSlipCanvas, type Slip } from "@/components/DepositSlipCanvas";
 
 type Account = { id: string; user_id: string; account_name: string; account_number: string; account_type: string };
 type Profile = { id: string; email: string | null; full_name: string | null };
-type Dep = { id: string; user_id: string; account_id: string; amount: number; memo: string | null; status: string; created_at: string; front_path: string | null; back_path: string | null; created_by: string; review_note: string | null; verification_code: string | null };
+type Dep = { id: string; user_id: string; account_id: string; amount: number; memo: string | null; status: string; created_at: string; front_path: string | null; back_path: string | null; created_by: string; review_note: string | null; verification_code: string | null; ai_verdict: string | null; ai_review: string | null; transaction_id: string | null };
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 function Img({ path }: { path: string | null }) {
@@ -50,7 +50,9 @@ export default function AdminChecks() {
     setAllowed((data || []).some(r => r.role === "admin"));
   })(); }, [navigate]);
 
+  const [txStatus, setTxStatus] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
+    await supabase.rpc("escalate_stale_check_deposits");
     const sl = await supabase.from("deposit_slips").select("code,user_id,amount,status").order("created_at", { ascending: false }).limit(500);
     setSlips((sl.data as typeof slips) || []);
     const [d, a, p] = await Promise.all([
@@ -58,7 +60,10 @@ export default function AdminChecks() {
       supabase.from("accounts").select("id,user_id,account_name,account_number,account_type").neq("account_type", "credit"),
       supabase.from("profiles").select("id,email,full_name"),
     ]);
-    setDeps((d.data as Dep[]) || []); setAccounts(a.data || []);
+    const list = (d.data as Dep[]) || [];
+    const ids = list.map(x => x.transaction_id).filter(Boolean) as string[];
+    if (ids.length) { const t = await supabase.from("transactions").select("id,status").in("id", ids); setTxStatus(Object.fromEntries((t.data || []).map(x => [x.id, x.status || ""]))); }
+    setDeps(list); setAccounts(a.data || []);
     setProfiles(Object.fromEntries((p.data || []).map(x => [x.id, x])));
   }, []);
   useEffect(() => { if (allowed) load(); }, [allowed, load]);
@@ -69,6 +74,20 @@ export default function AdminChecks() {
     setBusy(null);
     if (error) return toast.error(error.message);
     toast.success(approve ? "Approved and credited" : "Rejected"); load();
+  };
+  const aiReview = async (id: string) => {
+    setBusy("ai" + id);
+    const { data, error } = await supabase.functions.invoke("check-ai-review", { body: { id } });
+    setBusy(null);
+    if (error || data?.error) return toast.error(data?.error || "AI review failed");
+    load();
+  };
+  const moveTx = async (tx: string, status: string) => {
+    setBusy(tx);
+    const { error } = await supabase.rpc("admin_update_transaction_status", { p_tx: tx, p_status: status });
+    setBusy(null);
+    if (error) return toast.error(error.message);
+    toast.success(`Moved to ${status}`); load();
   };
   const generate = async () => {
     const amt = Number(amount);
@@ -125,7 +144,7 @@ export default function AdminChecks() {
             ? <p className="text-sm text-green-600">Genuine: {name(m.user_id)} · {usd.format(m.amount)} · {m.status === "issued" ? "not deposited yet" : "already deposited"}</p>
             : <p className="text-sm text-destructive">No slip with this code. Treat as fake.</p>; })()}</CardContent></Card>
         <div className="flex flex-wrap gap-2">
-          {["pending", "approved", "rejected", "all"].map(f => <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} className="capitalize" onClick={() => setFilter(f)}>{f} ({f === "all" ? deps.length : deps.filter(d => d.status === f).length})</Button>)}
+          {["pending", "escalated", "approved", "rejected", "all"].map(f => <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} className="capitalize" onClick={() => setFilter(f)}>{f} ({f === "all" ? deps.length : deps.filter(d => d.status === f).length})</Button>)}
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {shown.length === 0 && <p className="text-sm text-muted-foreground">No checks here.</p>}
@@ -141,6 +160,13 @@ export default function AdminChecks() {
                 {d.memo && <p className="text-xs">Memo: {d.memo}</p>}
                 {d.verification_code && (() => { const sl = slips.find(x => x.code === d.verification_code); const ok = sl && sl.user_id === d.user_id && Number(sl.amount) === Number(d.amount);
                   return <p className={`text-xs ${ok ? "text-green-600" : "text-destructive"}`}>Slip {d.verification_code}: {!sl ? "code not found — likely fake" : ok ? `matches the issued slip (${usd.format(sl.amount)})${sl.status !== "issued" ? ", but already deposited" : ""}` : "does NOT match the member or amount"}</p>; })()}
+                {d.ai_review ? <div className={`rounded-lg border p-2 text-xs ${d.ai_verdict === "ok" ? "border-green-600/40 bg-green-600/5" : "border-destructive/40 bg-destructive/5"}`}>
+                  <p className="mb-1 font-semibold">AI review: {d.ai_verdict === "ok" ? "looks fine" : "flagged"}{d.status === "pending" && d.ai_verdict === "ok" ? " · moves to pending after 10 min if not reviewed" : ""}</p>
+                  <p className="whitespace-pre-wrap text-muted-foreground">{d.ai_review}</p></div>
+                  : d.status === "pending" && <Button size="sm" variant="outline" onClick={() => aiReview(d.id)} disabled={busy === "ai" + d.id}>{busy === "ai" + d.id ? "AI reviewing…" : "Run AI review"}</Button>}
+                {d.status === "escalated" && d.transaction_id && (() => { const st = txStatus[d.transaction_id] || "pending"; const done = ["completed", "cancelled"].includes(st);
+                  return <div className="space-y-2"><p className="text-xs">Deposit status: <Badge variant="secondary" className="capitalize">{st}</Badge></p>
+                    {!done && <div className="grid grid-cols-3 gap-2">{["processing", "completed", "cancelled"].map(s2 => <Button key={s2} size="sm" variant={s2 === "cancelled" ? "destructive" : s2 === "completed" ? "default" : "outline"} className="capitalize" disabled={busy === d.transaction_id || st === s2} onClick={() => moveTx(d.transaction_id!, s2)}>{s2}</Button>)}</div>}</div>; })()}
                 {d.status === "pending" ? (<>
                   <Input placeholder="Review note (optional)" value={notes[d.id] || ""} onChange={e => setNotes({ ...notes, [d.id]: e.target.value })} />
                   <div className="grid grid-cols-2 gap-2">
