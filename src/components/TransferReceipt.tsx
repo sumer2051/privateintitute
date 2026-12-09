@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Check, ShieldCheck, ArrowRight, Sparkles, X, Clock, Briefcase, MoreHorizontal, CalendarDays, Download, LockKeyhole } from "lucide-react";
+import boaLogo from "@/assets/logo.png";
 import type { CountryMethod } from "@/lib/country-methods";
 import { readFeeFromForm, isFeeField } from "@/lib/fees";
 import { ArrowLeft, CircleHelp, FileText, MousePointer2 } from "lucide-react";
@@ -73,6 +74,8 @@ export interface ReceiptData {
   fromLabel?: string;
   /** Overrides the formatted amount, e.g. "0.0025 BTC" for coin transfers. */
   amountLabel?: string;
+  /** Shown on receipts that display a status, defaults to "Pending". */
+  status?: string;
 }
 
 interface Props {
@@ -296,38 +299,53 @@ export const TransferReceipt = ({ open, onClose, receipt }: Props) => {
 
 
   if (isCashApp) {
+    const status = receipt.status || "Pending";
+    const d = new Date(timestamp);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const dateStr = isNaN(d.getTime()) ? timestamp : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    const fee = readFeeFromForm(fields, note, reference);
+    const noteLine = note || (fee !== null ? `Fee:${fmt(fee, currencyCode).replace(".00", "")}` : "");
+    const Row = ({ label, value }: { label: string; value: ReactNode }) => (
+      <div className="flex items-start justify-between gap-4 py-3">
+        <span className="text-[15px] text-white/55">{label}</span>
+        <span className="min-w-0 break-words text-right text-[15px] font-medium text-white">{value}</span>
+      </div>
+    );
     return (
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent data-brand-skin
-          className={`${fittedReceiptShell} gap-0 border-0 bg-black text-white [&>button]:hidden sm:min-h-[min(640px,calc(100dvh-1rem))] sm:rounded-3xl`}
-        >
-          <div className="flex h-full min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-5 pb-5 pt-4 sm:min-h-[min(640px,calc(100dvh-1rem))]">
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="mb-4 flex h-9 w-9 items-center justify-center rounded-full text-white/90 hover:bg-white/10"
-            >
-              <X className="h-6 w-6" strokeWidth={2.5} />
-            </button>
-
-            <div className="flex-1 flex flex-col">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#00D64F] animate-in zoom-in-50 duration-300">
-                <Check className="h-9 w-9 text-black" strokeWidth={3.5} />
-              </div>
-              <h1 className="mt-6 break-words text-[32px] sm:text-[34px] font-bold leading-[1.15] tracking-tight">
-                You sent {amountStr} to {displayTo}
-              </h1>
-            </div>
-
-            <div className="mt-auto space-y-3 pt-6">
-              <button
-                onClick={onClose}
-                className="w-full rounded-full bg-[#00D64F] py-4 text-[17px] font-semibold text-black hover:bg-[#00c244] transition-colors"
-              >
-                Done
+        <DialogContent data-brand-skin className={`${fittedReceiptShell} gap-0 border-0 bg-black text-white [&>button]:hidden sm:rounded-3xl`}>
+          <FitBox>
+            <div className="flex min-w-0 flex-col bg-black px-4 pb-5 pt-4">
+              <button onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-white/90 hover:bg-white/10">
+                <X className="h-6 w-6" strokeWidth={2.5} />
               </button>
+              <div className="flex flex-col items-center pt-2 text-center">
+                <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-white">
+                  <img src={boaLogo} alt="BoA private institute" className="h-12 w-12 object-contain" />
+                </div>
+                <div className="mt-4 break-all text-[40px] font-bold leading-tight">{amountStr}</div>
+                <div className="mt-1 break-words text-[16px] text-white/80">Payment to {displayTo}</div>
+                {noteLine && <div className="text-[15px] text-white/60">{noteLine}</div>}
+              </div>
+              <div className="mt-6 rounded-t-3xl rounded-b-2xl bg-[#1c1c1e] px-5 pb-4 pt-2">
+                <div className="mx-auto h-1 w-10 rounded-full bg-white/25" />
+                <div className="mt-4 flex items-center gap-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10"><Clock className="h-4 w-4" /></span>
+                  <span className="text-[19px] font-bold">{status}</span>
+                </div>
+                <div className="mt-2 divide-y divide-white/10">
+                  <Row label="To" value={displayTo} />
+                  <Row label="Amount" value={amountStr} />
+                  <Row label="Transaction Type" value="BoA transfer" />
+                  {noteLine && <Row label="Note" value={noteLine} />}
+                  <Row label="Status" value={<span className="rounded-full bg-[#2f6bff] px-3 py-1 text-[13px] font-semibold text-white">{status}</span>} />
+                  <Row label="Date" value={dateStr} />
+                  <Row label="Reference" value={reference} />
+                </div>
+                <div className="mt-3 text-center text-[12px] text-white/45">Sent via BoA private institute</div>
+              </div>
             </div>
-          </div>
+          </FitBox>
         </DialogContent>
       </Dialog>
     );
